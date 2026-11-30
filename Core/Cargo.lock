@@ -613,9 +613,9 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "litematica-preview-core"
-version = "0.1.11"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2cc923b0e1ae499ddc388e556e54fcdc757a8090304d0ef2bdac78275c0043d"
+checksum = "adc854143791cb22238303a7d578b459e4e2a937e656c743da1365ac2ab4edee"
 dependencies = [
  "flate2",
  "image",
@@ -720,9 +720,9 @@ dependencies = [
 
 [[package]]
 name = "nucleation"
-version = "0.12.3"
+version = "0.12.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed0201a93585b97870b2bcf760af54d15437afecfabb1fb6db0ffde39c84673b"
+checksum = "e94ff089e9b057915001d1d4083ae91bca50ebe11bbe82c2fd4dda504931e5b6"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
