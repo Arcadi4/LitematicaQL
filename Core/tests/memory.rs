@@ -54,37 +54,47 @@ fn sparse_litematic(width: usize) -> Vec<u8> {
     bytes
 }
 
+/// Peak live bytes above the level before the open. The handle is freed, so
+/// the figure covers decode work and not the retained blocks.
+fn decode_peak(bytes: &[u8]) -> usize {
+    let baseline = AllocationMeter::live();
+    AllocationMeter::reset_peak();
+    let mut handle = std::ptr::null_mut();
+    let mut failure = NQLError {
+        message: std::ptr::null_mut(),
+        message_len: 0,
+    };
+    let result =
+        unsafe { nql_schematic_open(bytes.as_ptr(), bytes.len(), &mut handle, &mut failure) };
+    assert_eq!(result, status::OK);
+    let mut info = NQLSchematicInfo {
+        block_count: 0,
+        block_entity_count: 0,
+        content_x: 0,
+        content_y: 0,
+        content_z: 0,
+        content_min_x: 0,
+        content_min_y: 0,
+        content_min_z: 0,
+    };
+    assert_eq!(unsafe { nql_schematic_info(handle, &mut info) }, status::OK);
+    assert_eq!(info.block_count, 3);
+    let peak = AllocationMeter::peak().saturating_sub(baseline);
+    unsafe { nql_schematic_free(handle) };
+    peak
+}
+
 #[test]
 fn sparse_litematic_never_materializes_its_dense_volume() {
+    // nucleation loads its block table on the first block and keeps it for
+    // the process. Warm the table so every measured peak covers one
+    // schematic.
+    decode_peak(&sparse_litematic(256));
     for width in [256, 512] {
-        let bytes = sparse_litematic(width);
-        let baseline = AllocationMeter::live();
-        AllocationMeter::reset_peak();
-        let mut handle = std::ptr::null_mut();
-        let mut failure = NQLError {
-            message: std::ptr::null_mut(),
-            message_len: 0,
-        };
-        let result =
-            unsafe { nql_schematic_open(bytes.as_ptr(), bytes.len(), &mut handle, &mut failure) };
-        assert_eq!(result, status::OK);
-        let mut info = NQLSchematicInfo {
-            block_count: 0,
-            block_entity_count: 0,
-            content_x: 0,
-            content_y: 0,
-            content_z: 0,
-            content_min_x: 0,
-            content_min_y: 0,
-            content_min_z: 0,
-        };
-        assert_eq!(unsafe { nql_schematic_info(handle, &mut info) }, status::OK);
-        assert_eq!(info.block_count, 3);
-        let peak = AllocationMeter::peak().saturating_sub(baseline);
-        unsafe { nql_schematic_free(handle) };
+        let peak = decode_peak(&sparse_litematic(width));
         assert!(
             peak < 1024 * 1024,
-            "sparse {width} decode retained {peak} bytes"
+            "sparse {width} decode peaked at {peak} bytes"
         );
     }
 }
