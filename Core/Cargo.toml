@@ -28,8 +28,8 @@ lto = "fat"
 codegen-units = 1
 
 [dependencies]
-litematica-preview-core = "0.1.11"
-nucleation = { version = "0.14", features = ["meshing"] }
+litematica-preview-core = "0.2"
+nucleation = { version = "0.17", features = ["meshing"] }
 
 [dev-dependencies]
 quartz_nbt = { version = "0.2", features = ["preserve_order"] }
