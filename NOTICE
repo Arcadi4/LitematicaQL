@@ -19,6 +19,12 @@ Mojang AB and/or its licensors. They are not original LitematicaQL material
 and are not covered by the AGPL license in LICENSE; this project does not offer
 them under that license.
 
+One file in the archive differs from Mojang's release. Its
+`assets/minecraft/models/block/heavy_core.json` names the texture variable
+`all` without the `#` prefix on each face. Minecraft accepts that form, and
+schematic-mesher does not. The archive writes `#all` in that one file. No other
+entry changed.
+
 LitematicaQL includes this resource pack solely to provide a legitimate,
 non-commercial, offline preview of Minecraft schematics. The maintainers
 believe this limited use is the kind of fan use Mojang may tacitly permit, but
