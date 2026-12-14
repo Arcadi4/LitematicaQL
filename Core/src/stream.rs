@@ -15,8 +15,8 @@ use litematica_preview_core::{MeshBatch, MeshPart, MeshStream};
 
 /// One first-use RGBA8 sRGB texture. The pixels come from the batch that
 /// introduced them and stay valid until the host frees that batch. Texture zero
-/// is the clamped atlas, and the open call delivers it once. Every other
-/// texture repeats and can generate mipmaps.
+/// is the clamped atlas, and the open call delivers it once. Block textures
+/// repeat and can generate mipmaps. Font pages clamp and use no mipmaps.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct NQLBatchTexture {

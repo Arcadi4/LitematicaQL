@@ -34,7 +34,7 @@ struct MetalMeshChunk: @unchecked Sendable {
 final class MetalMeshUploader: @unchecked Sendable {
     let device: MTLDevice
     let queue: MTLCommandQueue
-    private var textures: [UInt32: MTLTexture] = [:]
+    private var textures: [UInt32: (texture: MTLTexture, repeats: Bool)] = [:]
     private let uploads = DispatchSemaphore(value: 2)
     private let errorLock = NSLock()
     private var uploadError: String?
@@ -74,7 +74,7 @@ final class MetalMeshUploader: @unchecked Sendable {
         command.commit()
         command.waitUntilCompleted()
         if let error = command.error { throw error }
-        textures[0] = texture
+        textures[0] = (texture, false)
     }
 
     func upload(_ batch: NativeMeshBatch) throws -> MetalMeshChunk? {
@@ -103,13 +103,13 @@ final class MetalMeshUploader: @unchecked Sendable {
             }
             parts.reserveCapacity(view.part_count)
             for part in UnsafeBufferPointer(start: view.parts, count: view.part_count) {
-                guard let texture = textures[part.texture_index] else {
+                guard let (texture, repeats) = textures[part.texture_index] else {
                     throw NativeSchematicRefusal(message: "A mesh chunk is missing its block texture.")
                 }
                 parts.append(MetalMeshPart(
                     vertexOffset: part.vertex_offset, indexOffset: part.index_offset,
                     indexCount: Int(part.index_count), indexType: part.index_size == 2 ? .uint16 : .uint32,
-                    alphaMode: Int(part.alpha_mode), texture: texture, repeats: part.texture_index != 0,
+                    alphaMode: Int(part.alpha_mode), texture: texture, repeats: repeats,
                     min: SIMD3(part.min.0, part.min.1, part.min.2),
                     max: SIMD3(part.max.0, part.max.1, part.max.2)
                 ))
@@ -194,7 +194,7 @@ final class MetalMeshUploader: @unchecked Sendable {
     /// Uploads one batch-owned RGBA8 texture as private shader storage. The
     /// repeat sampler uses a linear mip filter, so repeating textures upload
     /// with a mip chain and a blit pass generates the levels. The clamped atlas
-    /// uploads without mips.
+    /// and font pages upload without mips.
     private func upload(_ texture: NQLBatchTexture, with blit: MTLBlitCommandEncoder) throws {
         let width = Int(texture.width)
         let height = Int(texture.height)
@@ -215,7 +215,7 @@ final class MetalMeshUploader: @unchecked Sendable {
                   to: target, destinationSlice: 0, destinationLevel: 0,
                   destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
         if texture.repeats { blit.generateMipmaps(for: target) }
-        textures[texture.index] = target
+        textures[texture.index] = (target, texture.repeats)
     }
 
     func finish() throws {

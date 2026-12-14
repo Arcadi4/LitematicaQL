@@ -56,8 +56,8 @@ typedef struct {
 } NQLMeshPart;
 
 // One first-use RGBA8 sRGB texture. The batch owns it. Texture zero is the
-// clamped atlas, delivered once at stream open and never repeated. Every
-// other texture repeats and can generate mipmaps.
+// clamped atlas, delivered once at stream open. Block textures repeat and can
+// generate mipmaps. Font pages clamp and use no mipmaps.
 typedef struct {
     uint32_t index;
     uint32_t width;

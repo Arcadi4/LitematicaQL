@@ -280,12 +280,12 @@ fn assert_valid_batch(batch: &OwnedBatch, info: &NQLBatchInfo, introduced: &mut 
             referenced.push(part.texture_index);
         }
     }
-    // The atlas is delivered once at stream open, so no batch embeds it. Every
-    // texture here repeats and carries RGBA8 sRGB pixels.
+    // The atlas is delivered once at stream open, so no batch embeds it. Each
+    // texture here is a first-use block texture or a clamped font page, and
+    // carries RGBA8 sRGB pixels.
     let mut texture_bytes = 0;
     for texture in batch.textures() {
         assert_ne!(texture.index, 0, "atlas embedded in batch");
-        assert!(texture.repeats, "clamped texture in a batch");
         assert_eq!(
             texture.length,
             texture.width as usize * texture.height as usize * 4,

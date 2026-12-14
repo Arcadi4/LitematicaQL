@@ -196,6 +196,9 @@ struct Measurement {
     /// fixture version instead of assuming it.
     litematic_version: i32,
     greedy_textures: HashMap<u32, u32>,
+    /// Batch that first carried each first-use texture, repeating or clamped.
+    /// Its keys and the highest key agree when texture numbering is dense.
+    textures: HashMap<u32, u32>,
     geometry_min: [f32; 3],
     geometry_max: [f32; 3],
     open: Duration,
@@ -395,10 +398,12 @@ fn run(baseline: &Baseline, pack: *const litematicaql_native::NQLResourcePack) -
     measured.batches = mesh_info.batch_count;
 
     // Texture introduction is stream-wide state: the first batch that uses
-    // a greedy texture carries its RGBA pixels, and later batches reference
+    // a texture carries its RGBA pixels, and later batches reference
     // the index alone. The map therefore catches a texture used before the
-    // renderer sees it.
+    // renderer sees it. Greedy block textures repeat. Clamped font pages do
+    // not, so the count check reads a separate map.
     let mut introduced: HashMap<u32, u32> = HashMap::new();
+    let mut greedy: HashMap<u32, u32> = HashMap::new();
     let mut bounds: Vec<([f32; 3], [f32; 3])> = Vec::with_capacity(mesh_info.batch_count as usize);
 
     AllocationMeter::reset_peak();
@@ -419,7 +424,7 @@ fn run(baseline: &Baseline, pack: *const litematicaql_native::NQLResourcePack) -
         assert!(!bytes.is_null());
         let payload = unsafe { (*bytes).view() };
 
-        check_batch(baseline, expected, &batch, &payload, &mut introduced);
+        check_batch(baseline, expected, &batch, &payload, &mut introduced, &mut greedy);
         accumulate(&mut measured, &batch);
         bounds.push((batch.bounds_min, batch.bounds_max));
 
@@ -452,7 +457,8 @@ fn run(baseline: &Baseline, pack: *const litematicaql_native::NQLResourcePack) -
     assert!(bytes.is_null());
     assert_eq!(batch, empty_batch());
 
-    measured.greedy_textures = introduced;
+    measured.greedy_textures = greedy;
+    measured.textures = introduced;
     cover(&bounds, &mut measured);
     duplicates(baseline, &bounds);
 
@@ -474,6 +480,7 @@ fn check_batch(
     batch: &NQLBatchInfo,
     view: &litematicaql_native::stream::NQLBatchView,
     introduced: &mut HashMap<u32, u32>,
+    greedy: &mut HashMap<u32, u32>,
 ) {
     let where_ = format!("{} batch {expected}", baseline.name);
     assert_eq!(
@@ -515,7 +522,6 @@ fn check_batch(
     let mut texture_bytes = 0;
     for texture in unsafe { std::slice::from_raw_parts(view.textures, view.texture_count) } {
         assert!(texture.index != 0, "{where_}: duplicate atlas");
-        assert!(texture.repeats, "{where_}: clamped texture in a batch");
         assert_eq!(
             texture.length,
             texture.width as usize * texture.height as usize * 4,
@@ -526,6 +532,9 @@ fn check_batch(
             introduced.insert(texture.index, expected).is_none(),
             "{where_}: duplicate texture"
         );
+        if texture.repeats {
+            greedy.insert(texture.index, expected);
+        }
         texture_bytes += texture.length;
     }
     for index in referenced {
@@ -636,18 +645,18 @@ fn check_geometry(baseline: &Baseline, measured: &Measurement) {
         baseline.name
     );
 
-    // Greedy texture indices start at one and follow introduction order, so
-    // the count and the highest index are the same number.
+    // Texture indices start at one and follow introduction order, so the
+    // count and the highest index are the same number.
+    assert_eq!(
+        measured.textures.len() as u32,
+        measured.textures.keys().max().copied().unwrap_or(0),
+        "{}: texture numbering is no longer dense",
+        baseline.name
+    );
     assert_eq!(
         measured.greedy_textures.len(),
         baseline.greedy_textures as usize,
         "{}: a different number of greedy textures was needed",
-        baseline.name
-    );
-    assert_eq!(
-        measured.greedy_textures.keys().max(),
-        Some(&baseline.greedy_textures),
-        "{}: greedy texture numbering is no longer dense",
         baseline.name
     );
     // The atlas cannot cover a build of this size, so the first batch that
