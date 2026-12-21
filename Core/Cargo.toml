@@ -29,7 +29,7 @@ codegen-units = 1
 
 [dependencies]
 litematica-preview-core = "0.2"
-nucleation = { version = "0.17", features = ["meshing"] }
+nucleation = { version = "0.18", features = ["meshing"] }
 
 [dev-dependencies]
 quartz_nbt = { version = "0.2", features = ["preserve_order"] }

@@ -614,7 +614,7 @@ dependencies = [
  "flate2",
  "image",
  "lz4_flex",
- "nucleation",
+ "nucleation 0.17.0",
  "quartz_nbt",
  "regex",
  "rustc-hash",
@@ -630,7 +630,7 @@ dependencies = [
  "flate2",
  "litematica-preview-core",
  "lz4_flex",
- "nucleation",
+ "nucleation 0.18.0",
  "quartz_nbt",
 ]
 
@@ -717,6 +717,40 @@ name = "nucleation"
 version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "24e6e26ac32a49d6390d973d1f5851ecb93faca087d2f3f5486783a7db2533af"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "bincode",
+ "blake3",
+ "bytemuck",
+ "cesu8",
+ "chrono",
+ "console",
+ "flate2",
+ "getrandom 0.2.17",
+ "insign",
+ "log",
+ "palette",
+ "quartz_nbt",
+ "rand",
+ "rayon",
+ "ron",
+ "rustc-hash",
+ "schematic-mesher",
+ "serde",
+ "serde_json",
+ "smol_str",
+ "thiserror",
+ "tracing",
+ "tracing-subscriber",
+ "zip 2.6.1",
+]
+
+[[package]]
+name = "nucleation"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a34e9160d8dee0bcd219c600fad687133db8a3d9c0206ca5f1dca1dc9ab42f6"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
