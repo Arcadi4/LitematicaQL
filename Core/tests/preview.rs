@@ -133,7 +133,7 @@ impl OwnedBatch {
         let view = self.view();
         unsafe { std::slice::from_raw_parts(view.geometry, view.geometry_length) }
     }
-    fn parts(&self) -> &[litematica_preview_core::MeshPart] {
+    fn parts(&self) -> &[litematicaql_native::stream::NQLMeshPart] {
         let view = self.view();
         unsafe { std::slice::from_raw_parts(view.parts, view.part_count) }
     }
@@ -398,13 +398,10 @@ fn palette_quota_still_reports_a_preview_limit() {
     assert_eq!(code, status::OK, "{message}");
 }
 
-/// The C header `Core/include/LitematicaQLNative.h` mirrors the engine
-/// `MeshPart` struct, field for field. The Swift host reads these descriptors
-/// through the C ABI. This test pins the layout, so a drifted header fails the
-/// suite instead of misreading part bounds.
+/// Swift reads the offsets from `Core/include/LitematicaQLNative.h` on 64-bit macOS.
 #[test]
 fn native_part_layout_matches_the_c_header() {
-    use litematica_preview_core::MeshPart as NQLMeshPart;
+    use litematicaql_native::stream::NQLMeshPart;
     use std::mem::{offset_of, size_of};
 
     assert_eq!(size_of::<NQLMeshPart>(), 64);

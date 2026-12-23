@@ -1,10 +1,9 @@
 //! Thin C ABI adapter that gives the host ownership of the shared engine's
 //! upload-ready batches.
 //!
-//! Each returned batch owns one core [`MeshBatch`]: packed geometry, part draws,
-//! and the RGBA pixels of every texture this stream introduces for the first
-//! time. Packing, quantization, bounds, and texture identity belong to
-//! litematica-preview-core, so nothing here meshes or assigns texture indices.
+//! Each [`NQLMeshBatch`] owns its C descriptors, packed geometry, and first-use
+//! texture pixels. All pointers in [`NQLBatchView`] stay valid until the host
+//! frees the batch.
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -12,6 +11,37 @@ use std::sync::{
 
 use crate::{MeshFailure, NQLAtlasInfo, NQLBatchInfo, NQLMeshInfo};
 use litematica_preview_core::{MeshBatch, MeshPart, MeshStream};
+
+/// The Swift host reads this layout through `LitematicaQLNative.h`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct NQLMeshPart {
+    pub vertex_offset: usize,
+    pub index_offset: usize,
+    pub vertex_count: u32,
+    pub index_count: u32,
+    pub index_size: u32,
+    pub alpha_mode: u32,
+    pub texture_index: u32,
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+}
+
+impl From<MeshPart> for NQLMeshPart {
+    fn from(part: MeshPart) -> Self {
+        Self {
+            vertex_offset: part.vertex_offset,
+            index_offset: part.index_offset,
+            vertex_count: part.vertex_count,
+            index_count: part.index_count,
+            index_size: part.index_size,
+            alpha_mode: part.alpha_mode,
+            texture_index: part.texture_index,
+            min: part.min,
+            max: part.max,
+        }
+    }
+}
 
 /// One first-use RGBA8 sRGB texture. The pixels come from the batch that
 /// introduced them and stay valid until the host frees that batch. Texture zero
@@ -32,7 +62,7 @@ pub struct NQLBatchTexture {
 pub struct NQLBatchView {
     pub geometry: *const u8,
     pub geometry_length: usize,
-    pub parts: *const MeshPart,
+    pub parts: *const NQLMeshPart,
     pub part_count: usize,
     /// Textures that this batch introduces.
     pub textures: *const NQLBatchTexture,
@@ -44,6 +74,7 @@ pub struct NQLBatchView {
 
 pub struct NQLMeshBatch {
     batch: MeshBatch,
+    parts: Vec<NQLMeshPart>,
     textures: Vec<NQLBatchTexture>,
     pub(crate) info: NQLBatchInfo,
 }
@@ -53,8 +84,8 @@ impl NQLMeshBatch {
         NQLBatchView {
             geometry: self.batch.geometry.as_ptr(),
             geometry_length: self.batch.geometry.len(),
-            parts: self.batch.parts.as_ptr(),
-            part_count: self.batch.parts.len(),
+            parts: self.parts.as_ptr(),
+            part_count: self.parts.len(),
             textures: self.textures.as_ptr(),
             texture_count: self.textures.len(),
             origin: self.batch.origin,
@@ -168,7 +199,7 @@ impl<'a> NQLMeshStream<'a> {
     }
 }
 
-fn own(index: u32, batch: MeshBatch) -> Result<NQLMeshBatch, MeshFailure> {
+fn own(index: u32, mut batch: MeshBatch) -> Result<NQLMeshBatch, MeshFailure> {
     let payload_length = batch
         .geometry
         .len()
@@ -182,7 +213,7 @@ fn own(index: u32, batch: MeshBatch) -> Result<NQLMeshBatch, MeshFailure> {
         .ok_or_else(|| MeshFailure::Mesh("Mesh batch is too large.".into()))?;
     let info = NQLBatchInfo {
         batch_index: index,
-        part_count: batch.info.part_count,
+        part_count: count(batch.parts.len())?,
         vertex_count: batch.vertex_count,
         index_count: batch.index_count,
         triangle_count: count(batch.index_count as usize / 3)?,
@@ -190,6 +221,10 @@ fn own(index: u32, batch: MeshBatch) -> Result<NQLMeshBatch, MeshFailure> {
         bounds_min: batch.source_min,
         bounds_max: batch.source_max,
     };
+    let parts = std::mem::take(&mut batch.parts)
+        .into_iter()
+        .map(NQLMeshPart::from)
+        .collect();
     let textures = batch
         .textures
         .iter()
@@ -204,6 +239,7 @@ fn own(index: u32, batch: MeshBatch) -> Result<NQLMeshBatch, MeshFailure> {
         .collect();
     Ok(NQLMeshBatch {
         batch,
+        parts,
         textures,
         info,
     })
