@@ -127,7 +127,7 @@ impl Drop for OwnedBatch {
 }
 impl OwnedBatch {
     fn view(&self) -> litematicaql_native::stream::NQLBatchView {
-        unsafe { (*self.0).view() }
+        unsafe { litematicaql_native::nql_mesh_batch_view(self.0) }
     }
     fn geometry(&self) -> &[u8] {
         let view = self.view();
@@ -199,11 +199,6 @@ fn mesh(
         nql_buffer_free(atlas, atlas_len);
     }
     let mut batches = Vec::new();
-    // Texture introduction is stream-wide state. The first batch that uses a
-    // greedy texture carries its RGBA pixels, and later batches reference the
-    // index alone. Only a map that spans the whole stream catches a texture
-    // used before its introduction.
-    let mut introduced: HashMap<u32, u32> = HashMap::new();
     for expected in 0..mesh_info.batch_count {
         let mut bytes = std::ptr::null_mut();
         let mut batch_info = empty_batch();
@@ -214,9 +209,7 @@ fn mesh(
         let message = take_error(&mut failure);
         assert_eq!(result, status::OK, "batch {expected}: {message}");
         assert!(!bytes.is_null());
-        let owned = OwnedBatch(bytes);
-        assert_valid_batch(&owned, &batch_info, &mut introduced);
-        batches.push((owned, batch_info));
+        batches.push((OwnedBatch(bytes), batch_info));
     }
     let mut bytes = std::ptr::null_mut();
     let mut batch_info = empty_batch();
@@ -234,6 +227,11 @@ fn mesh(
     assert!(bytes.is_null());
     take_error(&mut failure);
     unsafe { nql_mesh_stream_free(stream) };
+    // Batch views must remain valid after the host frees the stream.
+    let mut introduced = HashMap::new();
+    for (batch, info) in &batches {
+        assert_valid_batch(batch, info, &mut introduced);
+    }
     MeshResult {
         atlas: atlas_bytes,
         atlas_info,
@@ -246,6 +244,7 @@ fn assert_valid_batch(batch: &OwnedBatch, info: &NQLBatchInfo, introduced: &mut 
     assert_eq!(parts.len(), info.part_count as usize);
     let geometry = batch.geometry();
     let view = batch.view();
+    assert_eq!(parts.as_ptr(), view.parts);
     let mut referenced = Vec::new();
     for part in parts {
         assert!(part.vertex_offset + part.vertex_count as usize * 24 <= geometry.len());
